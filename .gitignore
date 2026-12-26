@@ -1,0 +1,34 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+
+# Virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Pytest cache
+.pytest_cache/
+
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+
+# User uploaded files
+static/uploads/*
+
+# Keep default profile picture
+!static/uploads/default.png
+
+# Local backup scripts
+app_backup.py
+*_backup.py
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp

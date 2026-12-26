@@ -1,0 +1,171 @@
+{% if expenses %}
+
+<div class="expense-table-card">
+
+    <div class="expense-table-header">
+
+        <div>
+            <h4>
+                <i class="bi bi-receipt-cutoff"></i>
+                Transaction History
+            </h4>
+
+            <p>Your recorded expenses and transaction details.</p>
+        </div>
+
+        <span class="expense-record-label">
+            <i class="bi bi-list-check"></i>
+            {{ expenses|length }} Records
+        </span>
+
+    </div>
+
+
+    <div class="table-responsive">
+
+        <table class="table expense-premium-table align-middle mb-0">
+
+            <thead>
+                <tr>
+                    <th>EXPENSE TITLE</th>
+                    <th>AMOUNT</th>
+                    <th>CATEGORY</th>
+                    <th>DATE</th>
+                    <th>ACTIONS</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for expense in expenses %}
+
+                <tr>
+
+                    <!-- Expense Title -->
+                    <td>
+                        <div class="expense-title-cell">
+                            <span class="expense-title-icon">
+                                <i class="bi bi-receipt"></i>
+                            </span>
+
+                            <span>{{ expense.title }}</span>
+                        </div>
+                    </td>
+
+
+                    <!-- Amount -->
+                    <td>
+                        <span class="expense-amount">
+                            ₹{{ "%.2f"|format(expense.amount) }}
+                        </span>
+                    </td>
+
+
+                    <!-- Category -->
+                    <td>
+
+                        {% set category_class = {
+                            'Food': 'food',
+                            'Travel': 'travel',
+                            'Shopping': 'shopping',
+                            'Bills': 'bills',
+                            'Entertainment': 'entertainment',
+                            'Health': 'health',
+                            'Education': 'education',
+                            'Other': 'other'
+                        }.get(expense.category, 'other') %}
+
+                        <span class="expense-category-badge category-{{ category_class }}">
+                            {{ expense.category }}
+                        </span>
+
+                    </td>
+
+
+                    <!-- Date -->
+                    <td>
+                        <span class="expense-date">
+                            <i class="bi bi-calendar3"></i>
+                            {{ expense.date.strftime('%d/%m/%Y') }}
+                        </span>
+                    </td>
+
+
+                    <!-- Actions -->
+                    <td>
+
+                        <div class="expense-action-buttons">
+
+                            <button type="button"
+                                    class="expense-edit-button"
+                                    title="Edit Expense"
+                                    data-expense-id="{{ expense.id }}"
+                                    onclick="openEditExpenseModal(this.dataset.expenseId)">
+
+                                <i class="bi bi-pencil-square"></i>
+                                Edit
+
+                            </button>
+
+
+                            <form action="{{ url_for('delete_expense', expense_id=expense.id) }}"
+                                  method="POST"
+                                  onsubmit="return confirm('Are you sure you want to delete this expense?');">
+
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                                <button type="submit"
+                                        class="expense-delete-button"
+                                        title="Delete Expense">
+
+                                    <i class="bi bi-trash3"></i>
+                                    Delete
+
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+{% else %}
+
+<!-- Empty State -->
+<div class="expense-empty-card">
+
+    <div class="expense-empty-icon">
+        <i class="bi bi-receipt"></i>
+    </div>
+
+    <h4>No expenses found</h4>
+
+    <p>
+        There are no transactions matching your current filters.
+        Try changing your filters or add a new expense.
+    </p>
+
+    <a href="{{ url_for('add_expense') }}"
+       class="dashboard-add-button">
+
+        <i class="bi bi-plus-lg"></i>
+        Add New Expense
+
+    </a>
+
+</div>
+
+{% endif %}

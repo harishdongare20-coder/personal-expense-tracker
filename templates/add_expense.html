@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Add Expense | Expense Tracker</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body class="expense-form-page">
+
+    <main class="expense-form-wrapper">
+
+        <div class="expense-form-container">
+
+            <!-- Left Branding Section -->
+            <section class="expense-form-branding">
+
+                <a href="{{ url_for('dashboard') }}"
+                   class="expense-form-brand">
+
+                    <span class="expense-form-brand-icon">₹</span>
+                    <span>Expense Tracker</span>
+
+                </a>
+
+                <div class="expense-brand-content">
+
+                    <span class="expense-brand-eyebrow">
+                        SMART MONEY MANAGEMENT
+                    </span>
+
+                    <h1>
+                        Every expense
+                        tells a <span>story.</span>
+                    </h1>
+
+                    <p>
+                        Keep track of where your money goes.
+                        Small financial decisions today create
+                        a stronger tomorrow.
+                    </p>
+
+                    <div class="expense-brand-highlight">
+                        <span class="highlight-icon">✦</span>
+                        <div>
+                            <strong>Spend with intention.</strong>
+                            <small>Stay aware. Stay in control.</small>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="expense-brand-footer">
+                    Take control of your finances, one entry at a time.
+                </div>
+
+            </section>
+
+
+            <!-- Right Form Section -->
+            <section class="expense-form-panel">
+
+                <div class="expense-form-heading">
+
+                    <span class="expense-form-eyebrow">
+                        YOUR FINANCIAL JOURNAL
+                    </span>
+
+                    <h2>Add New Expense</h2>
+
+                    <p>Record your spending and keep your finances organised.</p>
+
+                </div>
+
+
+                <!-- Flash Messages -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endwith %}
+
+
+                <form method="POST" class="premium-expense-form">
+
+                    {{ form.hidden_tag() }}
+
+                    <!-- Expense Title -->
+                    <div class="expense-form-field">
+
+                        {{ form.title.label(class="form-label") }}
+
+                        {{ form.title(
+                            class="form-control",
+                            placeholder="Example: Grocery Shopping"
+                        ) }}
+
+                        {% for error in form.title.errors %}
+                            <small class="text-danger">{{ error }}</small>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <!-- Amount -->
+                    <div class="expense-form-field">
+
+                        {{ form.amount.label(class="form-label") }}
+
+                        <div class="expense-amount-wrapper">
+                            <span class="expense-currency">₹</span>
+
+                            {{ form.amount(
+                                class="form-control",
+                                type="number",
+                                step="0.01",
+                                onwheel="this.blur()",
+                                placeholder="Enter amount"
+                            ) }}
+                        </div>
+
+                        {% for error in form.amount.errors %}
+                            <small class="text-danger">{{ error }}</small>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <!-- Category and Date -->
+                    <div class="expense-form-row">
+
+                        <div class="expense-form-field">
+
+                            {{ form.category.label(class="form-label") }}
+
+                            {{ form.category(class="form-select") }}
+
+                        </div>
+
+
+                        <div class="expense-form-field">
+
+                            {{ form.date.label(class="form-label") }}
+
+                            {{ form.date(
+                                class="form-control",
+                                placeholder="DD/MM/YYYY",
+                                type="text"
+                            ) }}
+
+                            {% for error in form.date.errors %}
+                                <small class="text-danger">{{ error }}</small>
+                            {% endfor %}
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Description -->
+                    <div class="expense-form-field">
+
+                        {{ form.description.label(class="form-label") }}
+
+                        {{ form.description(
+                            class="form-control expense-description",
+                            rows="3",
+                            placeholder="Additional details (optional)"
+                        ) }}
+
+                    </div>
+
+
+                    <!-- Submit -->
+                    <div class="expense-form-actions">
+
+                        {{ form.submit(
+                            class="btn btn-premium expense-submit-button",
+                            value="Save Expense →"
+                        ) }}
+
+                        <a href="{{ url_for('dashboard') }}"
+                           class="expense-cancel-link">
+                            Cancel
+                        </a>
+
+                    </div>
+
+                </form>
+
+                <div class="expense-form-bottom">
+                    <span>✦</span>
+                    Every rupee counts. Make it count.
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</body>
+</html>
