@@ -1,9 +1,10 @@
+import os
+import json
 import secrets
+import urllib.request
+import urllib.error
 
-from flask import current_app
-from flask_mail import Message
 from werkzeug.security import generate_password_hash
-from extensions import mail
 
 
 def generate_email_otp():
@@ -17,12 +18,30 @@ def generate_email_otp():
 
 
 def send_email_otp(recipient_email, otp):
-    """Send the OTP to the user's email address."""
+    """Send OTP using Brevo's HTTPS API."""
 
-    message = Message(
-        subject="Verify Your Expense Tracker Account",
-        recipients=[recipient_email],
-        body=f"""
+    api_key = os.getenv("BREVO_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("BREVO_API_KEY is not configured.")
+
+    sender_email = os.getenv(
+        "BREVO_SENDER_EMAIL",
+        "exptracker.support@gmail.com"
+    )
+
+    payload = {
+        "sender": {
+            "name": "Expense Tracker",
+            "email": sender_email
+        },
+        "to": [
+            {
+                "email": recipient_email
+            }
+        ],
+        "subject": "Verify Your Expense Tracker Account",
+        "textContent": f"""
 Hello,
 
 Thank you for registering with Expense Tracker.
@@ -40,6 +59,30 @@ If you did not request this verification, please ignore this email.
 Regards,
 Expense Tracker Team
 """
+    }
+
+    request = urllib.request.Request(
+        url="https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json"
+        },
+        method="POST"
     )
 
-    mail.send(message)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    except urllib.error.HTTPError as error:
+        error_details = error.read().decode("utf-8", errors="replace")
+        raise RuntimeError(
+            f"Brevo email API error ({error.code}): {error_details}"
+        ) from error
+
+    except urllib.error.URLError as error:
+        raise RuntimeError(
+            f"Could not connect to Brevo: {error.reason}"
+        ) from error
