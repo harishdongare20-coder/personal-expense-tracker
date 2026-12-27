@@ -1,15 +1,25 @@
 from datetime import datetime, timedelta, timezone
-from flask import Flask, render_template, redirect, url_for, flash, request, jsonify
+from flask import Flask, render_template, redirect, url_for, flash, request, jsonify, session
 from flask_wtf.csrf import CSRFProtect
 from flask_migrate import Migrate
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required
 from extensions import db, mail
-from forms import RegistrationForm, LoginForm, ExpenseForm, ProfileForm
-from models import User, Expense
+from forms import (
+    RegistrationForm,
+    LoginForm,
+    ExpenseForm,
+    ProfileForm,
+    ForgotPasswordForm,
+    VerifyResetOTPForm,
+    ResetPasswordForm
+)
+from models import User, Expense, PasswordReset
 import os
 import uuid
+import hashlib
+import secrets
 from sqlalchemy import func
 from dotenv import load_dotenv
 from otp_service import generate_email_otp, send_email_otp
@@ -62,6 +72,31 @@ login_manager.login_message = "Please log in to access this page."
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
+
+
+def _password_reset_token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _mask_email(email):
+    local_part, separator, domain = email.partition("@")
+    if not separator or not local_part or not domain:
+        return "your email address"
+
+    return f"{local_part[0]}***@{domain}"
+
+
+@app.after_request
+def protect_reset_token_referrers(response):
+    if request.endpoint in {
+        "forgot_password",
+        "verify_reset_otp",
+        "resend_reset_otp",
+        "reset_password"
+    }:
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/")
@@ -364,6 +399,182 @@ def login():
             return redirect(url_for("login"))
 
     return render_template("login.html", form=form)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    form = ForgotPasswordForm()
+
+    if form.validate_on_submit():
+        email = form.email.data
+        challenge_token = secrets.token_urlsafe(32)
+        challenge_hash = _password_reset_token_hash(challenge_token)
+        session.setdefault("password_reset_display", {})[challenge_hash] = (
+            _mask_email(email)
+        )
+        session.modified = True
+        user = User.query.filter_by(email=email, email_verified=True).first()
+
+        if user:
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            reset = PasswordReset.query.filter_by(user_id=user.id).first()
+            if reset is None:
+                reset = PasswordReset(user_id=user.id)
+                db.session.add(reset)
+
+            # Rotate the opaque challenge and revoke any prior authorization.
+            reset.flow_token_hash = challenge_hash
+            reset.verified_at = None
+            reset.reset_token_hash = None
+            reset.reset_token_expires_at = None
+            elapsed = (
+                (now - reset.otp_last_sent_at).total_seconds()
+                if reset.otp_last_sent_at else 60
+            )
+
+            # Keep the resend interval account-wide, including new requests.
+            if elapsed >= 60:
+                otp, otp_hash = generate_email_otp()
+                try:
+                    send_email_otp(user.email, otp, purpose="password_reset")
+                    reset.otp_hash = otp_hash
+                    reset.otp_expires_at = now + timedelta(minutes=10)
+                    reset.otp_attempts = 0
+                    reset.otp_last_sent_at = now
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                    app.logger.exception("Password reset OTP delivery failed.")
+            else:
+                try:
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                    app.logger.exception("Password reset challenge update failed.")
+
+        flash(
+            "If an account exists with this email address, an OTP has been sent.",
+            "info"
+        )
+        return redirect(url_for("verify_reset_otp", challenge=challenge_token))
+
+    return render_template("forgot_password.html", form=form)
+
+
+@app.route("/verify-reset-otp/<challenge>", methods=["GET", "POST"])
+def verify_reset_otp(challenge):
+    form = VerifyResetOTPForm()
+    challenge_hash = _password_reset_token_hash(challenge)
+    reset = PasswordReset.query.filter_by(
+        flow_token_hash=challenge_hash
+    ).first()
+    display_map = session.get("password_reset_display", {})
+    masked_email = display_map.get(challenge_hash, "your email address")
+
+    if form.validate_on_submit():
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if not reset or not reset.otp_hash or not reset.otp_expires_at:
+            flash("This OTP is unavailable or expired. Request a new one.", "warning")
+        elif reset.otp_attempts >= 5:
+            flash("Maximum attempts reached. Request a new OTP.", "danger")
+        elif now > reset.otp_expires_at:
+            reset.otp_hash = None
+            reset.otp_expires_at = None
+            db.session.commit()
+            flash("This OTP has expired. Request a new one.", "warning")
+        elif check_password_hash(reset.otp_hash, form.otp.data):
+            reset_token = secrets.token_urlsafe(32)
+            reset.otp_hash = None
+            reset.otp_expires_at = None
+            reset.verified_at = now
+            reset.reset_token_hash = _password_reset_token_hash(reset_token)
+            reset.reset_token_expires_at = now + timedelta(minutes=10)
+            db.session.commit()
+            return redirect(url_for("reset_password", token=reset_token))
+        else:
+            reset.otp_attempts += 1
+            db.session.commit()
+            remaining = max(0, 5 - reset.otp_attempts)
+            flash(f"Incorrect OTP. {remaining} attempts remaining.", "danger")
+
+    return render_template(
+        "verify_reset_otp.html", form=form, challenge=challenge,
+        masked_email=masked_email
+    )
+
+
+@app.route("/resend-reset-otp/<challenge>", methods=["POST"])
+def resend_reset_otp(challenge):
+    challenge_hash = _password_reset_token_hash(challenge)
+    reset = PasswordReset.query.filter_by(flow_token_hash=challenge_hash).first()
+    if reset:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        elapsed = (
+            (now - reset.otp_last_sent_at).total_seconds()
+            if reset.otp_last_sent_at else 60
+        )
+        if elapsed < 60:
+            flash(
+                f"Please wait {int(60 - elapsed) + 1} seconds before requesting another OTP.",
+                "warning"
+            )
+        else:
+            otp, otp_hash = generate_email_otp()
+            try:
+                user = db.session.get(User, reset.user_id)
+                if user:
+                    send_email_otp(user.email, otp, purpose="password_reset")
+                    reset.otp_hash = otp_hash
+                    reset.otp_expires_at = now + timedelta(minutes=10)
+                    reset.otp_attempts = 0
+                    reset.otp_last_sent_at = now
+                    reset.verified_at = None
+                    reset.reset_token_hash = None
+                    reset.reset_token_expires_at = None
+                    db.session.commit()
+            except Exception:
+                db.session.rollback()
+                app.logger.exception("Password reset OTP resend failed.")
+                flash("Unable to send an OTP right now. Try again later.", "danger")
+            else:
+                flash("If an account exists, a new OTP has been sent.", "info")
+    else:
+        flash("Request a new password reset OTP to continue.", "warning")
+
+    return redirect(url_for("verify_reset_otp", challenge=challenge))
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    token_hash = _password_reset_token_hash(token)
+    reset = PasswordReset.query.filter_by(reset_token_hash=token_hash).first()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if (
+        not reset or not reset.verified_at or
+        not reset.reset_token_expires_at or now > reset.reset_token_expires_at
+    ):
+        flash("Your password reset authorization is invalid or expired. Request a new OTP.", "warning")
+        return redirect(url_for("forgot_password"))
+
+    form = ResetPasswordForm()
+    if form.validate_on_submit():
+        user = db.session.get(User, reset.user_id)
+        if not user:
+            db.session.delete(reset)
+            db.session.commit()
+            flash("Your reset request is no longer valid. Request a new OTP.", "warning")
+            return redirect(url_for("forgot_password"))
+
+        user.password = generate_password_hash(form.password.data)
+        db.session.delete(reset)
+        db.session.commit()
+        session.pop("password_reset_display", None)
+        flash("Your password has been reset. Please log in.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("reset_password.html", form=form)
+
+
 @app.route("/dashboard")
 @login_required
 def dashboard():

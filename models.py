@@ -46,6 +46,27 @@ class User(UserMixin, db.Model):
     )
 
 
+class PasswordReset(db.Model):
+    """Single active, database-backed password reset challenge per user."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+    flow_token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    otp_hash = db.Column(db.String(255), nullable=True)
+    otp_expires_at = db.Column(db.DateTime, nullable=True)
+    otp_attempts = db.Column(db.Integer, nullable=False, default=0)
+    otp_last_sent_at = db.Column(db.DateTime, nullable=True)
+    verified_at = db.Column(db.DateTime, nullable=True)
+    reset_token_hash = db.Column(db.String(64), nullable=True, unique=True)
+    reset_token_expires_at = db.Column(db.DateTime, nullable=True)
+
+
 class Expense(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 

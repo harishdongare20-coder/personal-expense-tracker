@@ -17,8 +17,8 @@ def generate_email_otp():
     return otp, otp_hash
 
 
-def send_email_otp(recipient_email, otp):
-    """Send OTP using Brevo's HTTPS API."""
+def send_email_otp(recipient_email, otp, purpose="verification"):
+    """Send an account verification or password reset OTP through Brevo."""
 
     api_key = os.getenv("BREVO_API_KEY")
 
@@ -28,6 +28,18 @@ def send_email_otp(recipient_email, otp):
     sender_email = os.getenv(
         "BREVO_SENDER_EMAIL",
         "exptracker.support@gmail.com"
+    )
+
+    is_password_reset = purpose == "password_reset"
+    subject = (
+        "Reset Your Expense Tracker Password"
+        if is_password_reset
+        else "Verify Your Expense Tracker Account"
+    )
+    message_purpose = (
+        "password reset"
+        if is_password_reset
+        else "email verification"
     )
 
     payload = {
@@ -40,13 +52,13 @@ def send_email_otp(recipient_email, otp):
                 "email": recipient_email
             }
         ],
-        "subject": "Verify Your Expense Tracker Account",
+        "subject": subject,
         "textContent": f"""
 Hello,
 
-Thank you for registering with Expense Tracker.
+{"We received a request to reset your Expense Tracker password." if is_password_reset else "Thank you for registering with Expense Tracker."}
 
-Your email verification OTP is:
+Your {message_purpose} OTP is:
 
 {otp}
 
@@ -54,7 +66,7 @@ This OTP is valid for 10 minutes.
 
 Please do not share this OTP with anyone.
 
-If you did not request this verification, please ignore this email.
+If you did not request this {message_purpose}, please ignore this email.
 
 Regards,
 Expense Tracker Team

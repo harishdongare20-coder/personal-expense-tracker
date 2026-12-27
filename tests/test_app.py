@@ -1,9 +1,10 @@
 from datetime import date, timedelta
-from werkzeug.security import generate_password_hash
+from werkzeug.security import generate_password_hash, check_password_hash
 
 import sys
 import os
 import pytest
+from sqlalchemy import create_engine
 
 PROJECT_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
@@ -26,7 +27,15 @@ def client():
         WTF_CSRF_ENABLED=False
     )
 
+    # Flask-SQLAlchemy creates its Engine in app.init_app(); changing the
+    # config above does not replace that cached Engine. Swap in an isolated
+    # in-memory Engine so fixture cleanup can never drop the local app tables.
     with app.app_context():
+        extension = app.extensions["sqlalchemy"]
+        original_engine = extension.engines[None]
+        test_engine = create_engine("sqlite://")
+        extension.engines[None] = test_engine
+
         db.create_all()
 
         with app.test_client() as test_client:
@@ -34,6 +43,9 @@ def client():
 
         db.session.remove()
         db.drop_all()
+
+        extension.engines[None] = original_engine
+        test_engine.dispose()
 
 
 def test_homepage(client):
@@ -49,6 +61,67 @@ def test_register_page(client):
 def test_login_page(client):
     response = client.get("/login")
     assert response.status_code == 200
+    assert b"Forgot Password?" in response.data
+
+
+def test_forgot_password_reset_flow(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        app_module,
+        "send_email_otp",
+        lambda email, otp, **kwargs: sent.append((email, otp, kwargs))
+    )
+    with app.app_context():
+        user = User(
+            username="resetuser",
+            email="resetuser@example.com",
+            password=generate_password_hash("OldPassword123"),
+            email_verified=True
+        )
+        db.session.add(user)
+        db.session.commit()
+
+    response = client.post(
+        "/forgot-password",
+        data={"email": "resetuser@example.com"},
+        follow_redirects=False
+    )
+    assert response.status_code == 302
+    assert len(sent) == 1
+    assert b"resetuser@example.com" not in response.data
+
+    with app.app_context():
+        reset = app_module.PasswordReset.query.one()
+        otp = sent[0][1]
+        challenge = response.location.rsplit("/", 1)[-1]
+
+    response = client.post(
+        f"/verify-reset-otp/{challenge}",
+        data={"otp": otp},
+        follow_redirects=False
+    )
+    assert response.status_code == 302
+    reset_url = response.location
+    assert "/reset-password/" in reset_url
+
+    response = client.post(
+        reset_url,
+        data={"password": "NewPassword456", "confirm_password": "NewPassword456"},
+        follow_redirects=False
+    )
+    assert response.status_code == 302
+    assert response.location.endswith("/login")
+
+    with app.app_context():
+        user = User.query.filter_by(email="resetuser@example.com").one()
+        assert check_password_hash(user.password, "NewPassword456")
+        assert app_module.PasswordReset.query.count() == 0
+
+
+def test_reset_password_requires_verified_otp(client):
+    response = client.get("/reset-password/not-a-valid-token")
+    assert response.status_code == 302
+    assert response.location.endswith("/forgot-password")
 
 
 def test_dashboard_requires_login(client):

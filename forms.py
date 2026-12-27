@@ -21,7 +21,8 @@ from wtforms.validators import (
     NumberRange,
     Optional,
     InputRequired,
-    ValidationError
+    ValidationError,
+    Regexp
 )
 
 class RegistrationForm(FlaskForm):
@@ -78,6 +79,46 @@ class LoginForm(FlaskForm):
     )
 
     submit = SubmitField("Login")
+
+
+class ForgotPasswordForm(FlaskForm):
+    email = StringField(
+        "Email Address",
+        filters=[lambda value: value.strip().lower() if value else value],
+        validators=[DataRequired(), Email()]
+    )
+
+    submit = SubmitField("Send OTP")
+
+
+class VerifyResetOTPForm(FlaskForm):
+    otp = StringField(
+        "6-digit OTP",
+        filters=[lambda value: value.strip() if value else value],
+        validators=[
+            DataRequired(),
+            Regexp(r"^[0-9]{6}$", message="Enter the six-digit OTP.")
+        ]
+    )
+
+    submit = SubmitField("Verify OTP")
+
+
+class ResetPasswordForm(FlaskForm):
+    password = PasswordField(
+        "New Password",
+        validators=[DataRequired(), Length(min=8)]
+    )
+
+    confirm_password = PasswordField(
+        "Confirm New Password",
+        validators=[
+            DataRequired(),
+            EqualTo("password", message="Passwords must match.")
+        ]
+    )
+
+    submit = SubmitField("Reset Password")
 
 
 class ExpenseForm(FlaskForm):
