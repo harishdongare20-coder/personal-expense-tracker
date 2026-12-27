@@ -194,19 +194,13 @@ https://github.com/harishdongare20-coder/personal-expense-tracker
 
 ## Project Demonstration Video
 
-A demonstration video will be added here after recording.
+The following video demonstrates the complete working of the Personal Expense Tracker application, including its features, technology stack, and user workflow.
 
-**Video Link:** [Add project demonstration video link here]
+**Watch Project Demonstration:**
 
-The demonstration will cover:
-- Project introduction.
-- Technologies used.
-- User registration and login.
-- Dashboard overview.
-- Adding and managing expenses.
-- Analytics and monthly comparisons.
-- Profile management.
-- Overall application workflow.
+[Click here to watch the Personal Expense Tracker Demo](docs/demo/expense-tracker-demo.mp4)
+
+**Video:** `expense-tracker-demo.mp4`
 
 ## Conclusion
 
