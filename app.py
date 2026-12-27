@@ -42,6 +42,7 @@ if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY is missing from environment variables.")
 
 # Initialize CSRF protection
+app.config["WTF_CSRF_SSL_STRICT"] = False
 csrf = CSRFProtect(app)
 
 # Database configuration

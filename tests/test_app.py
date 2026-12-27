@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
+import re
 
 import sys
 import os
@@ -62,6 +63,42 @@ def test_login_page(client):
     response = client.get("/login")
     assert response.status_code == 200
     assert b"Forgot Password?" in response.data
+
+
+def test_https_forgot_password_accepts_valid_csrf_without_referer(client, monkeypatch):
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+    monkeypatch.setitem(app.config, "WTF_CSRF_SSL_STRICT", False)
+    monkeypatch.setattr(app_module, "send_email_otp", lambda *args, **kwargs: None)
+
+    page = client.get("/forgot-password", base_url="https://localhost")
+    token_match = re.search(
+        rb'<input[^>]*name="csrf_token"[^>]*value="([^"]+)"',
+        page.data
+    )
+    assert token_match is not None
+
+    response = client.post(
+        "/forgot-password",
+        base_url="https://localhost",
+        data={"csrf_token": token_match.group(1).decode(), "email": "unknown@example.com"}
+    )
+    assert response.status_code == 302
+
+
+def test_https_forgot_password_rejects_missing_or_invalid_csrf(client, monkeypatch):
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+    monkeypatch.setitem(app.config, "WTF_CSRF_SSL_STRICT", False)
+
+    missing = client.post(
+        "/forgot-password", base_url="https://localhost",
+        data={"email": "unknown@example.com"}
+    )
+    invalid = client.post(
+        "/forgot-password", base_url="https://localhost",
+        data={"csrf_token": "invalid-token", "email": "unknown@example.com"}
+    )
+    assert missing.status_code == 400
+    assert invalid.status_code == 400
 
 
 def test_forgot_password_reset_flow(client, monkeypatch):
