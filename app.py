@@ -1,10 +1,13 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from flask import Flask, render_template, redirect, url_for, flash, request, jsonify, session
+from flask import send_file
 from flask_wtf.csrf import CSRFProtect
 from flask_migrate import Migrate
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required
+from google.cloud import storage
 from extensions import db, mail
 from forms import (
     RegistrationForm,
@@ -27,6 +30,7 @@ from otp_service import generate_email_otp, send_email_otp
 load_dotenv()
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 app.config["MAIL_SERVER"] = "smtp.gmail.com"
 app.config["MAIL_PORT"] = 587
 app.config["MAIL_USE_TLS"] = True
@@ -48,11 +52,37 @@ csrf = CSRFProtect(app)
 # Database configuration
 basedir = os.path.abspath(os.path.dirname(__file__))
 
-app.config["SQLALCHEMY_DATABASE_URI"] = (
-    "sqlite:///" + os.path.join(basedir, "expense_tracker.db")
-)
+database_url = os.getenv("DATABASE_URL")
+
+if database_url:
+    app.config["SQLALCHEMY_DATABASE_URI"] = database_url
+else:
+    app.config["SQLALCHEMY_DATABASE_URI"] = (
+        "sqlite:///" + os.path.join(basedir, "expense_tracker.db")
+    )
 
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+# Google Cloud Storage configuration
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+
+storage_client = storage.Client()
+profile_bucket = storage_client.bucket(GCS_BUCKET_NAME)
+
+
+def upload_profile_picture(image, filename):
+    blob = profile_bucket.blob(f"profile_pictures/{filename}")
+    blob.upload_from_file(
+        image,
+        content_type=image.content_type
+    )
+
+
+def delete_profile_picture(filename):
+    if filename and filename != "default.png":
+        blob = profile_bucket.blob(
+            f"profile_pictures/{os.path.basename(filename)}"
+        )
+        blob.delete()
 
 # Initialize shared database instance
 db.init_app(app)
@@ -636,16 +666,25 @@ def dashboard():
             expense.amount for expense in expenses
         )
 
-        # Monthly analytics
+        # Monthly analytics - SQLite and PostgreSQL compatible
+        if db.engine.dialect.name == "postgresql":
+            month_expression = func.to_char(
+                Expense.date, "YYYY-MM"
+            )
+        else:
+            month_expression = func.strftime(
+                "%Y-%m", Expense.date
+            )
+
         monthly_totals = db.session.query(
-            func.strftime("%Y-%m", Expense.date).label("month"),
+            month_expression.label("month"),
             func.sum(Expense.amount).label("total")
         ).filter_by(
             user_id=current_user.id
         ).group_by(
-            func.strftime("%Y-%m", Expense.date)
+            month_expression
         ).order_by(
-            func.strftime("%Y-%m", Expense.date).desc()
+            month_expression.desc()
         ).all()
 
         # Category analytics
@@ -1011,6 +1050,35 @@ def delete_account():
         return redirect(url_for("profile"))
 
 
+@app.route("/profile-picture/<filename>")
+@login_required
+def serve_profile_picture(filename):
+
+    filename = os.path.basename(filename)
+
+    try:
+        blob = profile_bucket.blob(
+            f"profile_pictures/{filename}"
+        )
+
+        image_data = blob.download_as_bytes()
+
+        content_type = (
+            "image/png" if filename.lower().endswith(".png")
+            else "image/webp" if filename.lower().endswith(".webp")
+            else "image/jpeg"
+        )
+
+        return send_file(
+            BytesIO(image_data),
+            mimetype=content_type,
+            max_age=300
+        )
+
+    except Exception:
+        app.logger.exception("Profile picture retrieval failed.")
+        return "", 404
+
 @app.route("/update-profile-picture", methods=["POST"])
 @login_required
 def update_profile_picture():
@@ -1033,36 +1101,30 @@ def update_profile_picture():
         flash("Invalid image format.", "danger")
         return redirect(url_for("dashboard"))
 
-    upload_folder = os.path.join(app.static_folder, "uploads")
-    os.makedirs(upload_folder, exist_ok=True)
-
     old_picture = current_user.profile_picture
     filename = f"{uuid.uuid4().hex}.{extension}"
-    image_path = os.path.join(upload_folder, filename)
 
     try:
-        image.save(image_path)
+        upload_profile_picture(image, filename)
 
         current_user.profile_picture = filename
         db.session.commit()
 
-        # Delete the old image only after successful database update
         if old_picture and old_picture != "default.png":
-            old_image_path = os.path.join(
-                upload_folder, os.path.basename(old_picture)
-            )
-
-            if os.path.isfile(old_image_path):
-                os.remove(old_image_path)
+            try:
+                delete_profile_picture(old_picture)
+            except Exception:
+                app.logger.exception("Old profile picture deletion failed.")
 
         flash("Profile picture updated successfully!", "success")
 
     except Exception:
         db.session.rollback()
 
-        # Remove newly uploaded image if the update fails
-        if os.path.isfile(image_path):
-            os.remove(image_path)
+        try:
+            delete_profile_picture(filename)
+        except Exception:
+            app.logger.exception("New profile picture cleanup failed.")
 
         app.logger.exception("Profile picture update failed.")
 
@@ -1077,19 +1139,16 @@ def update_profile_picture():
 def remove_profile_picture():
 
     old_picture = current_user.profile_picture
-    upload_folder = os.path.join(app.static_folder, "uploads")
 
     try:
         current_user.profile_picture = "default.png"
         db.session.commit()
 
         if old_picture and old_picture != "default.png":
-            old_image_path = os.path.join(
-                upload_folder, os.path.basename(old_picture)
-            )
-
-            if os.path.isfile(old_image_path):
-                os.remove(old_image_path)
+            try:
+                delete_profile_picture(old_picture)
+            except Exception:
+                app.logger.exception("Old profile picture deletion failed.")
 
         flash("Profile picture removed successfully!", "success")
 

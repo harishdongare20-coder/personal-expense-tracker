@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -68,7 +68,7 @@
                 <div class="profile-page-avatar-wrapper">
 
                     <img
-                        src="{{ url_for('static', filename='uploads/' + (user.profile_picture or 'default.png')) }}"
+                        src="{{ url_for('serve_profile_picture', filename=user.profile_picture or 'default.png') }}"
                         alt="Profile Picture"
                         class="profile-page-avatar"
                     >
@@ -97,7 +97,7 @@
             </div>
 
             <div class="profile-sidebar-footer">
-                <span>✦</span>
+                <span>âœ¦</span>
                 Your financial journey starts here.
             </div>
 

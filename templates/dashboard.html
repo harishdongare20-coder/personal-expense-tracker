@@ -1,4 +1,4 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -60,7 +60,7 @@
                     <div class="dashboard-profile-picture">
 
                         <img
-                            src="{{ url_for('static', filename='uploads/' + (user.profile_picture or 'default.png')) }}"
+                            src="{{ url_for('serve_profile_picture', filename=user.profile_picture or 'default.png') }}"
                             alt="Profile Picture">
 
                         <button
@@ -541,7 +541,7 @@
                      role="status"
                      aria-live="polite">
 
-                    <div class="expense-toast-icon">✓</div>
+                    <div class="expense-toast-icon">âœ“</div>
 
                     <div class="expense-toast-content">
                         <strong>Success!</strong>
@@ -553,7 +553,7 @@
                     <button type="button"
                             class="expense-toast-close"
                             onclick="hideExpenseToast()">
-                        ×
+                        Ã—
                     </button>
 
                 </div>
@@ -607,7 +607,7 @@
                     <div class="profile-modal-avatar">
 
                         <img
-                            src="{{ url_for('static', filename='uploads/' + (user.profile_picture or 'default.png')) }}"
+                            src="{{ url_for('serve_profile_picture', filename=user.profile_picture or 'default.png') }}"
                             alt="Current Profile Picture"
                         >
 
@@ -737,7 +737,7 @@
                     <div class="profile-large-preview">
 
                         <img
-                            src="{{ url_for('static', filename='uploads/' + (user.profile_picture or 'default.png')) }}"
+                            src="{{ url_for('serve_profile_picture', filename=user.profile_picture or 'default.png') }}"
                             alt="Profile Picture"
                         >
 
@@ -1372,7 +1372,7 @@
                             <button type="submit"
                                     class="btn btn-premium"
                                     id="saveExpenseButton">
-                                Update Expense →
+                                Update Expense â†’
                             </button>
 
                         </div>
@@ -1525,7 +1525,7 @@
             } finally {
 
                 saveButton.disabled = false;
-                saveButton.textContent = "Update Expense →";
+                saveButton.textContent = "Update Expense â†’";
 
             }
 

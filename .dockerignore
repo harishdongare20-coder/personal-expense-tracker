@@ -1,0 +1,10 @@
+﻿venv/
+__pycache__/
+*.pyc
+.git/
+.env
+*.db
+*.sqlite3
+expense_tracker_before_postgres_backup.db
+cloud-sql-proxy.exe
+migrations/
